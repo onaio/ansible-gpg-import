@@ -1,0 +1,35 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  become_user: gpgtest
+  tasks:
+    - name: List the secret keys
+      ansible.builtin.command: gpg --batch --with-colons --list-secret-keys molecule@example.com
+      register: gpg_secret_keys
+      changed_when: false
+
+    - name: Read the ownertrust
+      ansible.builtin.command: gpg --batch --export-ownertrust
+      register: gpg_ownertrust
+      changed_when: false
+
+    - name: Assert the secret key and its ultimate trust were imported
+      ansible.builtin.assert:
+        that:
+          - gpg_secret_keys.stdout_lines | select('match', '^sec:') | list | length == 1
+          - gpg_ownertrust.stdout is search(':6:$', multiline=True)
+
+    - name: Sign with the imported key
+      ansible.builtin.shell: |
+        set -o pipefail
+        echo molecule | gpg --batch --pinentry-mode loopback --passphrase molecule --clearsign
+      args:
+        executable: /bin/bash
+      register: gpg_signature
+      changed_when: false
+
+    - name: Assert the key can sign
+      ansible.builtin.assert:
+        that:
+          - "'BEGIN PGP SIGNATURE' in gpg_signature.stdout"

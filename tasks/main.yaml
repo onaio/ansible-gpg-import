@@ -1,52 +1,55 @@
 ---
 - name: Make sure the import directory exists
-  become: yes
+  become: true
   become_user: "{{ gpg_user }}"
-  tempfile:
+  ansible.builtin.tempfile:
     prefix: "gpg-import"
     state: directory
   register: gpg_import_directory
 
 - name: Copy gpg keys
-  become: yes
+  become: true
   become_user: "{{ gpg_user }}"
-  copy:
+  ansible.builtin.copy:
     src: "{{ item.src }}"
     dest: "{{ gpg_import_directory.path }}/{{ item.name }}"
     owner: "{{ gpg_user }}"
     group: "{{ gpg_group }}"
-    mode:  0600
-  with_items:
+    mode: "0600"
+  loop:
     - { name: private.key, src: "{{ gpg_private_key }}" }
     - { name: public.key, src: "{{ gpg_public_key }}" }
     - { name: trust, src: "{{ gpg_trust_file }}" }
 
 - name: Make sure the GPG config exists
-  become: yes
+  become: true
   become_user: "{{ gpg_user }}"
-  command: "gpg --list-keys"
+  ansible.builtin.command: "gpg --list-keys"
   args:
     creates: "{{ gpg_home }}/.gnupg"
 
 - name: Import public key
-  become: yes
+  become: true
   become_user: "{{ gpg_user }}"
-  command: "gpg --trustdb-name {{ gpg_trustdb_file }} --import {{ gpg_import_directory.path }}/public.key"
+  ansible.builtin.command: "gpg --trustdb-name {{ gpg_trustdb_file }} --import {{ gpg_import_directory.path }}/public.key"
+  register: gpg_public_key_import
+  changed_when: gpg_public_key_import.stderr is search('^gpg:[ ]+imported:', multiline=True)
 
 - name: Import private key
-  become: yes
+  become: true
   become_user: "{{ gpg_user }}"
-  command: "gpg --allow-secret-key-import{% if gpg_private_key_passphrase|length > 0 %} --batch --passphrase=\"{{ gpg_private_key_passphrase }}\"{% endif %} --import {{ gpg_import_directory.path }}/private.key"
+  ansible.builtin.command: >-
+    gpg --allow-secret-key-import{% if gpg_private_key_passphrase | length > 0 %} --batch --passphrase="{{ gpg_private_key_passphrase }}"{% endif %}
+    --import {{ gpg_import_directory.path }}/private.key
   register: gpg_private_key_import_status
-  ignore_errors: true
-
-- name: Check if private key imported successfully
-  fail:
-    msg: "An error occurred while importing the private key"
-  when: gpg_private_key_import_status.rc != 0 and "already in secret keyring" not in gpg_private_key_import_status.stderr
+  changed_when: gpg_private_key_import_status.stderr is search('^gpg:[ ]+secret keys imported:', multiline=True)
+  failed_when:
+    - gpg_private_key_import_status.rc != 0
+    - "'already in secret keyring' not in gpg_private_key_import_status.stderr"
 
 - name: Add trust
-  become: yes
+  become: true
   become_user: "{{ gpg_user }}"
-  command: "gpg --import-ownertrust {{ gpg_import_directory.path }}/trust"
-  changed_when: output is defined and output.stdout != ""
+  ansible.builtin.command: "gpg --import-ownertrust {{ gpg_import_directory.path }}/trust"
+  register: gpg_ownertrust_import
+  changed_when: "'ownertrust' in gpg_ownertrust_import.stderr"

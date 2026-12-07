@@ -1,0 +1,34 @@
+---
+dependency:
+  name: galaxy
+  enabled: false
+driver:
+  name: docker
+platforms:
+  - name: instance
+    image: geerlingguy/docker-${MOLECULE_DISTRO:-ubuntu2204}-ansible:latest
+    privileged: true
+    command: /lib/systemd/systemd
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    cgroupns_mode: host
+    env:
+      LC_ALL: "C.UTF-8"
+      LANG: "C.UTF-8"
+provisioner:
+  name: ansible
+scenario:
+  name: default
+  # The role copies the keys into a fresh temporary directory on every run,
+  # so a second run always reports changes and idempotence cannot pass.
+  test_sequence:
+    - dependency
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - verify
+    - destroy
+verifier:
+  name: ansible
