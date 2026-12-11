@@ -1,0 +1,45 @@
+---
+- name: Generate a test keypair
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    gpg_test_dir: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/gpg"
+    gpg_test_args: "--homedir {{ gpg_test_dir }}/home --batch --pinentry-mode loopback --passphrase molecule"
+  tasks:
+    - name: Create the key directory
+      ansible.builtin.file:
+        path: "{{ gpg_test_dir }}/home"
+        state: directory
+        mode: "0700"
+
+    - name: Generate a passphrase-protected key
+      ansible.builtin.command: >-
+        gpg {{ gpg_test_args }} --quick-gen-key "Molecule Test <molecule@example.com>" ed25519 sign never
+      args:
+        creates: "{{ gpg_test_dir }}/home/pubring.kbx"
+
+    - name: Export the keys and ownertrust
+      ansible.builtin.shell: |
+        set -o pipefail
+        gpg {{ gpg_test_args }} --armor --export molecule@example.com > {{ gpg_test_dir }}/public.key
+        gpg {{ gpg_test_args }} --armor --export-secret-keys molecule@example.com > {{ gpg_test_dir }}/private.key
+        gpg {{ gpg_test_args }} --export-ownertrust > {{ gpg_test_dir }}/trust
+      args:
+        executable: /bin/bash
+        creates: "{{ gpg_test_dir }}/trust"
+
+- name: Prepare the instance
+  hosts: all
+  tasks:
+    - name: Install gnupg and acl
+      ansible.builtin.apt:
+        name:
+          - gnupg
+          - acl
+        update_cache: true
+
+    - name: Create an unprivileged key owner
+      ansible.builtin.user:
+        name: gpgtest
+        create_home: true

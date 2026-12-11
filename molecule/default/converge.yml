@@ -1,0 +1,15 @@
+---
+- name: Converge
+  hosts: all
+  vars:
+    gpg_test_dir: "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/gpg"
+    gpg_user: gpgtest
+    gpg_group: gpgtest
+    gpg_private_key: "{{ gpg_test_dir }}/private.key"
+    gpg_private_key_passphrase: molecule
+    gpg_public_key: "{{ gpg_test_dir }}/public.key"
+    gpg_trust_file: "{{ gpg_test_dir }}/trust"
+  tasks:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
